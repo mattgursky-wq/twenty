@@ -24,6 +24,8 @@ export const transformEventToWebhookEvent = ({
       ? event.properties.updatedFields
       : undefined;
 
+  const diff = 'diff' in event.properties ? event.properties.diff : undefined;
+
   const isWebhookEvent = nameSingular === 'webhook';
 
   const sanitizedRecord = removeSecretFromWebhookRecord(record, isWebhookEvent);
@@ -31,5 +33,6 @@ export const transformEventToWebhookEvent = ({
   return {
     record: sanitizedRecord,
     ...(updatedFields && { updatedFields }),
+    ...(diff && { diff: removeSecretFromWebhookRecord(diff, isWebhookEvent) }),
   };
 };

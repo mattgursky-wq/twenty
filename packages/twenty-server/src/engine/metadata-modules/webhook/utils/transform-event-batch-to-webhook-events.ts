@@ -27,7 +27,7 @@ export const transformEventBatchToWebhookEvents = ({
     const secret = webhook.secret;
 
     for (const eventData of workspaceEventBatch.events) {
-      const { record, updatedFields } = transformEventToWebhookEvent({
+      const { record, updatedFields, diff } = transformEventToWebhookEvent({
         eventName: workspaceEventBatch.name,
         event: eventData,
       });
@@ -44,6 +44,7 @@ export const transformEventBatchToWebhookEvents = ({
         workspaceMemberId: eventData.workspaceMemberId,
         record,
         ...(updatedFields && { updatedFields }),
+        ...(diff && { diff }),
         secret,
       });
     }

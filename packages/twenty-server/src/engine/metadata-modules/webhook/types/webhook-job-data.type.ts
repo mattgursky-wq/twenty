@@ -19,6 +19,7 @@ export type CallWebhookJobData = WebhookJobBase & {
   // oxlint-disable-next-line typescript/no-explicit-any
   record: any;
   updatedFields?: string[];
+  diff?: Record<string, { before: unknown; after: unknown }>;
 };
 
 export type CallMetadataWebhookJobData = WebhookJobBase & {
