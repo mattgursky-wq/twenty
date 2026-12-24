@@ -91,11 +91,13 @@ export class CommonQueryFilterConditionParser {
     outerQueryBuilder,
     objectNameSingular,
     filter,
+    isWithinNegation = false,
   }: {
     innerQueryBuilder: WhereExpressionBuilder;
     outerQueryBuilder: WorkspaceSelectQueryBuilder;
     objectNameSingular: string;
     filter: Partial<ObjectRecordFilter>;
+    isWithinNegation?: boolean;
   }): void {
     applyFilterEntriesToWhereExpression({
       whereExpression: innerQueryBuilder,
@@ -103,6 +105,7 @@ export class CommonQueryFilterConditionParser {
       objectNameSingular,
       filter,
       fieldParser: this.queryFilterFieldParser,
+      isWithinNegation,
     });
   }
 }

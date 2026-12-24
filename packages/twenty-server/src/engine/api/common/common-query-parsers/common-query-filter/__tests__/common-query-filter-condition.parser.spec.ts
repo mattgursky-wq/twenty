@@ -305,6 +305,81 @@ describe('CommonQueryFilterConditionParser', () => {
       ]);
     });
 
+    it.each([
+      { filter: { name: { is: 'NULL' } } },
+      { filter: { name: { neq: 'Acme' } } },
+    ])(
+      'leaves $filter as it is inside a not group, so Postgres can still use an index',
+      ({ filter }) => {
+        expect(
+          JSON.stringify(recordFilterEntries({ not: filter })),
+        ).not.toContain('IS TRUE');
+      },
+    );
+
+    it('makes every condition inside a not group true or false, so rows with an empty value match its negation', () => {
+      const calls = recordFilterEntries({
+        employees: { gte: 1 },
+        not: {
+          name: { eq: 'Acme' },
+          or: [{ employees: { gt: 5 } }, { not: { employees: { eq: 3 } } }],
+        },
+      });
+
+      expect(withNormalizedParameterKeys(calls)).toEqual([
+        {
+          method: 'where',
+          sql: '"company"."employees" >= :parameter',
+          parameterValues: [1],
+        },
+        {
+          method: 'andWhere',
+          kind: 'notBrackets',
+          children: [
+            {
+              method: 'where',
+              sql: '("company"."name" = :parameter) IS TRUE',
+              parameterValues: ['Acme'],
+            },
+            {
+              method: 'andWhere',
+              kind: 'brackets',
+              children: [
+                {
+                  method: 'where',
+                  kind: 'brackets',
+                  children: [
+                    {
+                      method: 'where',
+                      sql: '("company"."employees" > :parameter) IS TRUE',
+                      parameterValues: [5],
+                    },
+                  ],
+                },
+                {
+                  method: 'orWhere',
+                  kind: 'brackets',
+                  children: [
+                    {
+                      method: 'where',
+                      kind: 'notBrackets',
+                      children: [
+                        {
+                          method: 'where',
+                          sql: '("company"."employees" = :parameter) IS TRUE',
+                          parameterValues: [3],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+    });
+
     it('attaches a logical group with andWhere when it is not the first entry', () => {
       const calls = recordFilterEntries({
         name: { ilike: '%a%' },
@@ -402,6 +477,20 @@ describe('CommonQueryFilterConditionParser', () => {
         '"company"."lastContactAt" > "company"."createdAt"',
       );
       expect(node.parameters ?? {}).toEqual({});
+    });
+
+    it('makes a negated comparison of two columns true or false', () => {
+      const [call] = recordFilterEntries({
+        not: { lastContactAt: { gtField: 'createdAt' } },
+      });
+
+      if (call.node.kind !== 'notBrackets') {
+        throw new Error('Expected a notBrackets node');
+      }
+
+      expect(getSql(call.node.children).sql).toBe(
+        '("company"."lastContactAt" > "company"."createdAt") IS TRUE',
+      );
     });
 
     const personParentFilterScope: ParentFilterScope = {

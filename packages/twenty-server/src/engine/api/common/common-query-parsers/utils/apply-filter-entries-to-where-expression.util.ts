@@ -8,6 +8,7 @@ type FilterWalkContext = {
   objectNameSingular: string;
   fieldParser: CommonQueryFilterFieldParser;
   useDirectTableReference: boolean;
+  isWithinNegation: boolean;
 };
 
 export const applyFilterEntriesToWhereExpression = ({
@@ -17,6 +18,7 @@ export const applyFilterEntriesToWhereExpression = ({
   filter,
   fieldParser,
   useDirectTableReference = false,
+  isWithinNegation = false,
 }: {
   whereExpression: WhereExpressionBuilder;
   outerQueryBuilder: WorkspaceSelectQueryBuilder;
@@ -24,12 +26,14 @@ export const applyFilterEntriesToWhereExpression = ({
   filter: Record<string, unknown>;
   fieldParser: CommonQueryFilterFieldParser;
   useDirectTableReference?: boolean;
+  isWithinNegation?: boolean;
 }): void => {
   applyFilterEntries(whereExpression, filter, {
     outerQueryBuilder,
     objectNameSingular,
     fieldParser,
     useDirectTableReference,
+    isWithinNegation,
   });
 };
 
@@ -68,7 +72,10 @@ const applyFilterEntry = (
       applyCondition(
         whereExpression,
         new NotBrackets((negatedWhereExpression) => {
-          applyFilterEntries(negatedWhereExpression, filterValue, context);
+          applyFilterEntries(negatedWhereExpression, filterValue, {
+            ...context,
+            isWithinNegation: true,
+          });
         }),
         isFirst,
       );
@@ -82,6 +89,7 @@ const applyFilterEntry = (
         filterValue,
         isFirst,
         useDirectTableReference: context.useDirectTableReference,
+        isWithinNegation: context.isWithinNegation,
       });
       break;
   }

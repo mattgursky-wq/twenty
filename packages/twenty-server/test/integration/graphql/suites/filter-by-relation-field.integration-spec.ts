@@ -308,6 +308,44 @@ describe('Filter by relation field (e2e)', () => {
     },
   );
 
+  it('should keep people without a company when a company field filter is negated', async () => {
+    const response = await makeGraphqlApiRequest({
+      query: gql`
+        query People($filter: PersonFilterInput) {
+          people(filter: $filter, first: 10) {
+            edges {
+              node {
+                id
+              }
+            }
+          }
+        }
+      `,
+      variables: {
+        filter: {
+          and: [
+            { id: { in: ALL_TEST_PERSON_IDS } },
+            { not: { company: { name: { in: ['Airbnb'] } } } },
+          ],
+        },
+      },
+    });
+
+    expect(response.body.errors).toBeUndefined();
+
+    const ids = response.body.data.people.edges.map(
+      (edge: { node: { id: string } }) => edge.node.id,
+    );
+
+    expect(ids.sort()).toEqual(
+      [
+        TEST_PERSON_IDS.STRIPE_ENGINEER,
+        TEST_PERSON_IDS.NOTION_ENGINEER,
+        TEST_PERSON_IDS.UNAFFILIATED,
+      ].sort(),
+    );
+  });
+
   it('should combine a relation filter with an order-by on the same relation (join dedupe)', async () => {
     const queryData = {
       query: gql`

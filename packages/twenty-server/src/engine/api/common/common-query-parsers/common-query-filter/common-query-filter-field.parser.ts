@@ -50,6 +50,14 @@ const SQL_COMPARISON_OPERATORS = {
   lte: '<=',
 } as const;
 
+// These never evaluate to unknown, and wrapping them would keep Postgres from using an index
+const OPERATORS_NEVER_UNKNOWN = ['is', 'neq'];
+
+// NOT over an unknown condition stays unknown in SQL, which would drop rows with an empty value. Only the condition is
+// wrapped, never the whole group: a condition on a column the user cannot read must stay unknown.
+const toNegatableCondition = (sql: string, operator: string): string =>
+  OPERATORS_NEVER_UNKNOWN.includes(operator) ? sql : `(${sql}) IS TRUE`;
+
 export class CommonQueryFilterFieldParser {
   private flatObjectMetadata: FlatObjectMetadata;
   private flatFieldMetadataMaps: FlatEntityMaps<OrmFlatFieldMetadata>;
@@ -95,6 +103,7 @@ export class CommonQueryFilterFieldParser {
     filterValue,
     isFirst = false,
     useDirectTableReference = false,
+    isWithinNegation = false,
   }: {
     queryBuilder: WhereExpressionBuilder;
     outerQueryBuilder: WorkspaceSelectQueryBuilder;
@@ -103,6 +112,7 @@ export class CommonQueryFilterFieldParser {
     filterValue: Partial<ObjectRecordFilter>;
     isFirst?: boolean;
     useDirectTableReference?: boolean;
+    isWithinNegation?: boolean;
   }): void {
     const { fieldMetadata, isReferencedByFieldName } =
       resolveFilterKeyFieldMetadata({
@@ -137,6 +147,7 @@ export class CommonQueryFilterFieldParser {
         isFirst,
         isToManyRelation:
           fieldMetadata.settings.relationType === RelationType.ONE_TO_MANY,
+        isWithinNegation,
       });
     }
 
@@ -148,6 +159,7 @@ export class CommonQueryFilterFieldParser {
         fieldValue: filterValue,
         isFirst,
         useDirectTableReference,
+        isWithinNegation,
       });
     }
     const [[operator, value]] = Object.entries(filterValue);
@@ -161,11 +173,14 @@ export class CommonQueryFilterFieldParser {
         fieldReferenceValue: value,
         useDirectTableReference,
       });
+      const condition = isWithinNegation
+        ? toNegatableCondition(sql, operator)
+        : sql;
 
       if (isFirst) {
-        queryBuilder.where(sql);
+        queryBuilder.where(condition);
       } else {
-        queryBuilder.andWhere(sql);
+        queryBuilder.andWhere(condition);
       }
 
       return;
@@ -181,11 +196,14 @@ export class CommonQueryFilterFieldParser {
       fieldMetadataType: fieldMetadata.type,
       useDirectTableReference,
     });
+    const condition = isWithinNegation
+      ? toNegatableCondition(sql, operator)
+      : sql;
 
     if (isFirst) {
-      queryBuilder.where(sql, params);
+      queryBuilder.where(condition, params);
     } else {
-      queryBuilder.andWhere(sql, params);
+      queryBuilder.andWhere(condition, params);
     }
   }
 
@@ -197,6 +215,7 @@ export class CommonQueryFilterFieldParser {
     filterValue,
     isFirst,
     isToManyRelation,
+    isWithinNegation,
   }: {
     queryBuilder: WhereExpressionBuilder;
     outerQueryBuilder: WorkspaceSelectQueryBuilder;
@@ -205,6 +224,7 @@ export class CommonQueryFilterFieldParser {
     filterValue: Partial<ObjectRecordFilter>;
     isFirst: boolean;
     isToManyRelation: boolean;
+    isWithinNegation: boolean;
   }): void {
     if (this.depth >= MAX_RELATION_FILTER_DEPTH) {
       throw new CommonQueryRunnerException(
@@ -310,6 +330,7 @@ export class CommonQueryFilterFieldParser {
         outerQueryBuilder,
         objectNameSingular: joinAlias,
         filter: filterValue,
+        isWithinNegation,
       });
     });
 
@@ -423,6 +444,7 @@ export class CommonQueryFilterFieldParser {
     fieldValue,
     isFirst = false,
     useDirectTableReference = false,
+    isWithinNegation = false,
   }: {
     queryBuilder: WhereExpressionBuilder;
     fieldMetadata: OrmFlatFieldMetadata;
@@ -430,6 +452,7 @@ export class CommonQueryFilterFieldParser {
     fieldValue: Partial<ObjectRecordFilter>;
     isFirst?: boolean;
     useDirectTableReference?: boolean;
+    isWithinNegation?: boolean;
   }): void {
     const compositeType = compositeTypeDefinitions.get(
       fieldMetadata.type as CompositeFieldMetadataType,
@@ -471,12 +494,15 @@ export class CommonQueryFilterFieldParser {
         fieldMetadataType: fieldMetadata.type,
         useDirectTableReference,
       });
+      const condition = isWithinNegation
+        ? toNegatableCondition(sql, operator)
+        : sql;
 
       if (isFirst && index === 0) {
-        queryBuilder.where(sql, params);
+        queryBuilder.where(condition, params);
       }
 
-      queryBuilder.andWhere(sql, params);
+      queryBuilder.andWhere(condition, params);
     });
   }
 }
