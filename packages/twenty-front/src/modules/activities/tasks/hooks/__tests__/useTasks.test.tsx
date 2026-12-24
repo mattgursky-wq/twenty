@@ -66,4 +66,19 @@ describe('useTasks', () => {
 
     expect(result.current.tasks).toEqual(tasks);
   });
+
+  it('should load open tasks first, by due date', () => {
+    renderHook(() => useTasks({ targetableObjects: [] }), {
+      wrapper: Wrapper,
+    });
+
+    expect(useActivities).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activityTargetsOrderByVariables: [
+          { task: { status: 'AscNullsLast' } },
+          { task: { dueAt: 'AscNullsLast' } },
+        ],
+      }),
+    );
+  });
 });

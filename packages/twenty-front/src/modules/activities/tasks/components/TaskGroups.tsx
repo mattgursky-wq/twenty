@@ -11,9 +11,16 @@ type TaskGroupsProps = {
 };
 
 export const TaskGroups = ({ targetableObject }: TaskGroupsProps) => {
-  const { tasks, tasksLoading, totalCountTasks } = useTasks({
-    targetableObjects: [targetableObject],
-  });
+  const { tasks, tasksLoading, totalCountTasks, fetchMoreTasks, hasNextPage } =
+    useTasks({
+      targetableObjects: [targetableObject],
+    });
+
+  const handleLastRowVisible = async () => {
+    if (hasNextPage) {
+      await fetchMoreTasks();
+    }
+  };
 
   const { canCreateActivity, createActivity } =
     useCreateActivityForTargetRecord({
@@ -27,6 +34,7 @@ export const TaskGroups = ({ targetableObject }: TaskGroupsProps) => {
       <TaskGroupsContent
         isLoading={tasksLoading}
         onCreateTask={canCreateActivity ? createActivity : undefined}
+        onLastRowVisible={handleLastRowVisible}
         tasks={tasks}
       />
     </>

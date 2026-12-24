@@ -1,5 +1,5 @@
 import { useActivities } from '@/activities/hooks/useActivities';
-import { FIND_MANY_TIMELINE_ACTIVITIES_ORDER_BY } from '@/activities/timeline-activities/constants/FindManyTimelineActivitiesOrderBy';
+import { FIND_MANY_TASK_TARGETS_ORDER_BY } from '@/activities/tasks/constants/FindManyTaskTargetsOrderBy';
 import { type ActivityTargetableObject } from '@/activities/types/ActivityTargetableEntity';
 import { type Task } from '@/activities/types/Task';
 import { StandardObjectNameSingular } from 'twenty-shared/types';
@@ -18,7 +18,7 @@ export const useTasks = ({ targetableObjects }: UseTasksProps) => {
   } = useActivities({
     objectNameSingular: StandardObjectNameSingular.Task,
     targetableObjects,
-    activityTargetsOrderByVariables: FIND_MANY_TIMELINE_ACTIVITIES_ORDER_BY,
+    activityTargetsOrderByVariables: FIND_MANY_TASK_TARGETS_ORDER_BY,
     limit: 200,
   });
 

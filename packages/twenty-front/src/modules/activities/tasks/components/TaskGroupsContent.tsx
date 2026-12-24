@@ -1,3 +1,4 @@
+import { CustomResolverFetchMoreLoader } from '@/activities/components/CustomResolverFetchMoreLoader';
 import { SkeletonLoader } from '@/activities/components/SkeletonLoader';
 import { TaskList } from '@/activities/tasks/components/TaskList';
 import { type Task } from '@/activities/types/Task';
@@ -22,12 +23,14 @@ const StyledContainer = styled.div`
 type TaskGroupsContentProps = {
   isLoading: boolean;
   onCreateTask: (() => void) | undefined;
+  onLastRowVisible: () => void;
   tasks: Task[];
 };
 
 export const TaskGroupsContent = ({
   isLoading,
   onCreateTask,
+  onLastRowVisible,
   tasks,
 }: TaskGroupsContentProps) => {
   const { t } = useLingui();
@@ -89,6 +92,10 @@ export const TaskGroupsContent = ({
           );
         },
       )}
+      <CustomResolverFetchMoreLoader
+        loading={isLoading}
+        onLastRowVisible={onLastRowVisible}
+      />
     </StyledContainer>
   );
 };
