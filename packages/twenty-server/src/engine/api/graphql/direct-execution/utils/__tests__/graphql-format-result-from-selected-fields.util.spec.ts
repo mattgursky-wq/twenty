@@ -412,6 +412,7 @@ describe('graphQLFormatResultFromSelectedFields', () => {
             relationAggregatedValues: {
               people: {
                 valuesByParentRecordId: { 'company-1': { totalCount: 12 } },
+                hasNextPageByParentRecordId: {},
                 relations: {},
               },
             },
@@ -430,6 +431,59 @@ describe('graphQLFormatResultFromSelectedFields', () => {
           },
         },
         { node: { people: { totalCount: 0, edges: [] } } },
+      ],
+    });
+  });
+
+  it('tells for each parent record whether its nested relation has more rows', () => {
+    expect(
+      format({
+        result: {
+          kind: 'connection',
+          connection: buildConnection({
+            records: [
+              { id: 'company-1', people: [{ id: 'person-1' }] },
+              { id: 'company-2', people: [{ id: 'person-2' }] },
+              { id: 'company-3' },
+            ],
+            relationAggregatedValues: {
+              people: {
+                valuesByParentRecordId: {},
+                hasNextPageByParentRecordId: {
+                  'company-1': true,
+                  'company-2': false,
+                },
+                relations: {},
+              },
+            },
+          }),
+        },
+        query: `query {
+          companies { edges { node { people { pageInfo { hasNextPage hasPreviousPage } } } } }
+        }`,
+        flatObjectMetadata: COMPANY,
+      }),
+    ).toStrictEqual({
+      edges: [
+        {
+          node: {
+            people: { pageInfo: { hasNextPage: true, hasPreviousPage: false } },
+          },
+        },
+        {
+          node: {
+            people: {
+              pageInfo: { hasNextPage: false, hasPreviousPage: false },
+            },
+          },
+        },
+        {
+          node: {
+            people: {
+              pageInfo: { hasNextPage: false, hasPreviousPage: false },
+            },
+          },
+        },
       ],
     });
   });

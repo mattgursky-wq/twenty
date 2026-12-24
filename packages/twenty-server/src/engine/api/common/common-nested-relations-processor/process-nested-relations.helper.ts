@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import groupBy from 'lodash.groupby';
 import { FieldMetadataType, type ObjectRecord } from 'twenty-shared/types';
 import { isDefined, isEmptyObject, isValidUuid } from 'twenty-shared/utils';
 
@@ -149,6 +150,7 @@ export class ProcessNestedRelationsHelper {
   }): Promise<CommonRelationAggregatedValues> {
     const emptyAggregatedValues: CommonRelationAggregatedValues = {
       valuesByParentRecordId: {},
+      hasNextPageByParentRecordId: {},
       relations: {},
     };
     const relationFieldName = relationSelection.fieldName;
@@ -281,8 +283,8 @@ export class ProcessNestedRelationsHelper {
             : (targetRelationName as string),
       });
 
-    const { relationResults, valuesByParentRecordId } =
-      await relationQueryLimiter(() =>
+    const { relationResults, ...relationValues } = await relationQueryLimiter(
+      () =>
         this.findRelations({
           referenceQueryBuilder: targetObjectQueryBuilder,
           targetObjectRepository,
@@ -303,7 +305,7 @@ export class ProcessNestedRelationsHelper {
           }),
           perParentLimit: Math.min(relationSelection.first ?? limit, limit),
         }),
-      );
+    );
 
     const nestedRelationsAggregatedValues =
       await this.processNestedRelationsWithLimiter(
@@ -337,7 +339,7 @@ export class ProcessNestedRelationsHelper {
     });
 
     return {
-      valuesByParentRecordId,
+      ...relationValues,
       relations: nestedRelationsAggregatedValues,
     };
   }
@@ -461,12 +463,17 @@ export class ProcessNestedRelationsHelper {
       'selection' | 'filter' | 'orderBy' | 'shouldIncludePage'
     >;
     relationQueryParser: CommonQueryParser;
-  }): Promise<{
-    relationResults: ObjectRecord[];
-    valuesByParentRecordId: CommonRelationAggregatedValues['valuesByParentRecordId'];
-  }> {
+  }): Promise<
+    Omit<CommonRelationAggregatedValues, 'relations'> & {
+      relationResults: ObjectRecord[];
+    }
+  > {
     if (ids.length === 0) {
-      return { relationResults: [], valuesByParentRecordId: {} };
+      return {
+        relationResults: [],
+        valuesByParentRecordId: {},
+        hasNextPageByParentRecordId: {},
+      };
     }
 
     // Qualified so a relation join added by orderBy or filter can't make it ambiguous
@@ -533,12 +540,16 @@ export class ProcessNestedRelationsHelper {
             .getMany<ObjectRecord>(),
       });
 
-      return { relationResults: result, valuesByParentRecordId };
+      return {
+        relationResults: result,
+        valuesByParentRecordId,
+        hasNextPageByParentRecordId: {},
+      };
     }
 
     const shouldFetchPage =
       relationSelection.shouldIncludePage !== false || !hasAggregates;
-    const allowedRelationRecordIds =
+    const { allowedRelationRecordIds, hasNextPageByParentRecordId } =
       await this.findRelationRecordIdsLimitedPerParent({
         targetObjectRepository,
         targetObjectNameSingular,
@@ -552,7 +563,11 @@ export class ProcessNestedRelationsHelper {
       });
 
     if (!shouldFetchPage) {
-      return { relationResults: [], valuesByParentRecordId };
+      return {
+        relationResults: [],
+        valuesByParentRecordId,
+        hasNextPageByParentRecordId,
+      };
     }
 
     const recordIdsToHydrate =
@@ -588,7 +603,11 @@ export class ProcessNestedRelationsHelper {
       run: () => hydrationQueryBuilder.getMany<ObjectRecord>(),
     });
 
-    return { relationResults: result, valuesByParentRecordId };
+    return {
+      relationResults: result,
+      valuesByParentRecordId,
+      hasNextPageByParentRecordId,
+    };
   }
 
   private async findRelationRecordIdsLimitedPerParent({
@@ -611,11 +630,14 @@ export class ProcessNestedRelationsHelper {
     perParentLimit: number;
     relationSelection: Pick<CommonRelationSelection, 'filter' | 'orderBy'>;
     relationQueryParser: CommonQueryParser;
-  }): Promise<string[]> {
+  }): Promise<{
+    allowedRelationRecordIds: string[];
+    hasNextPageByParentRecordId: CommonRelationAggregatedValues['hasNextPageByParentRecordId'];
+  }> {
     const sanitizedIds = ids.filter(isValidUuid);
 
     if (sanitizedIds.length === 0) {
-      return [];
+      return { allowedRelationRecordIds: [], hasNextPageByParentRecordId: {} };
     }
 
     const perParentRecordIdsQueryBuilder = targetObjectRepository
@@ -645,16 +667,17 @@ export class ProcessNestedRelationsHelper {
     await perParentRecordIdsQueryBuilder.applyRowLevelPermissions();
 
     if (!shouldFetchPage) {
-      return [];
+      return { allowedRelationRecordIds: [], hasNextPageByParentRecordId: {} };
     }
 
-    const perParentRecordIdsSql = `${perParentRecordIdsQueryBuilder.getQuery()} LIMIT ${Number(perParentLimit)}`;
+    // One row more than the page tells whether the parent has a next page
+    const perParentRecordIdsSql = `${perParentRecordIdsQueryBuilder.getQuery()} LIMIT ${Number(perParentLimit) + 1}`;
 
     const parentValues = sanitizedIds.map((id) => `('${id}'::uuid)`).join(', ');
 
     const lateralSql =
-      `SELECT "limited_relation_records"."id" AS "id" FROM (` +
-      `SELECT "lateralRecords"."id" AS "id" ` +
+      `SELECT "limited_relation_records"."id" AS "id", "limited_relation_records"."parentId" AS "parentId" FROM (` +
+      `SELECT "lateralRecords"."id" AS "id", "lateralParents"."parentId" AS "parentId" ` +
       `FROM (VALUES ${parentValues}) AS "lateralParents"("parentId") ` +
       `CROSS JOIN LATERAL (${perParentRecordIdsSql}) AS "lateralRecords"` +
       `) AS "limited_relation_records"`;
@@ -663,13 +686,30 @@ export class ProcessNestedRelationsHelper {
       phase: 'relation_ids',
       kind: getRecordQueryBatchKind(ids.length),
       run: () =>
-        targetObjectRepository.executeRaw<{ id: string }>(
+        targetObjectRepository.executeRaw<{ id: string; parentId: string }>(
           lateralSql,
           perParentRecordIdsQueryBuilder.getParameters(),
         ),
     });
 
-    return limitedRecords.map((limitedRecord) => limitedRecord.id);
+    const limitedRecordsByParentRecordId = Object.entries(
+      groupBy(limitedRecords, ({ parentId }) => parentId),
+    );
+
+    return {
+      allowedRelationRecordIds: limitedRecordsByParentRecordId.flatMap(
+        ([, parentLimitedRecords]) =>
+          parentLimitedRecords.slice(0, perParentLimit).map(({ id }) => id),
+      ),
+      hasNextPageByParentRecordId: Object.fromEntries(
+        limitedRecordsByParentRecordId.map(
+          ([parentRecordId, parentLimitedRecords]) => [
+            parentRecordId,
+            parentLimitedRecords.length > perParentLimit,
+          ],
+        ),
+      ),
+    };
   }
 
   private applyNestedRelationFilterToBuilder({

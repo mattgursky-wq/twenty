@@ -10,6 +10,7 @@ const HOT_COMPANY_ID = '20202020-ffff-4000-8000-000000000001';
 const SMALL_COMPANY_ID = '20202020-ffff-4000-8000-000000000002';
 const SOFT_DELETED_COMPANY_ID = '20202020-ffff-4000-8000-000000000003';
 const EMPTY_COMPANY_ID = '20202020-ffff-4000-8000-000000000004';
+const FULL_COMPANY_ID = '20202020-ffff-4000-8000-000000000005';
 
 // A parent with more children than the per-parent budget, plus a sibling with
 // only a few. The nested relation must cap the hot parent and still return all
@@ -36,17 +37,65 @@ const SOFT_DELETED_REMOVED_PERSON_IDS = SOFT_DELETED_PERSON_IDS.slice(
   SOFT_DELETED_REMOVED_PEOPLE_COUNT,
 );
 
+const FULL_PERSON_IDS = takePersonIds(QUERY_MAX_RECORDS_FROM_RELATION);
+
 const ALL_PERSON_IDS = [
   ...HOT_PERSON_IDS,
   ...SMALL_PERSON_IDS,
   ...SOFT_DELETED_PERSON_IDS,
+  ...FULL_PERSON_IDS,
 ];
 const ALL_COMPANY_IDS = [
   HOT_COMPANY_ID,
   SMALL_COMPANY_ID,
   SOFT_DELETED_COMPANY_ID,
   EMPTY_COMPANY_ID,
+  FULL_COMPANY_ID,
 ];
+
+const findPeoplePagesByCompanyId = async ({
+  companyIds,
+  first,
+}: {
+  companyIds: string[];
+  first?: number;
+}): Promise<Record<string, { rowCount: number; hasNextPage: boolean }>> => {
+  const response = await makeGraphqlApiRequest(
+    findManyOperationFactory({
+      objectMetadataSingularName: 'company',
+      objectMetadataPluralName: 'companies',
+      gqlFields: `
+        id
+        people${first === undefined ? '' : `(first: ${first})`} {
+          pageInfo { hasNextPage }
+          edges { node { id } }
+        }
+      `,
+      filter: { id: { in: companyIds } },
+    }),
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return Object.fromEntries(
+    response.body.data.companies.edges.map(
+      ({
+        node: { id, people },
+      }: {
+        node: {
+          id: string;
+          people: { pageInfo: { hasNextPage: boolean }; edges: unknown[] };
+        };
+      }) => [
+        id,
+        {
+          rowCount: people.edges.length,
+          hasNextPage: people.pageInfo.hasNextPage,
+        },
+      ],
+    ),
+  );
+};
 
 describe('Nested relation per-parent limit (e2e)', () => {
   beforeAll(async () => {
@@ -59,6 +108,7 @@ describe('Nested relation per-parent limit (e2e)', () => {
         { id: SMALL_COMPANY_ID, name: 'Small relation company' },
         { id: SOFT_DELETED_COMPANY_ID, name: 'Soft-deleted relation company' },
         { id: EMPTY_COMPANY_ID, name: 'Empty relation company' },
+        { id: FULL_COMPANY_ID, name: 'Full relation company' },
       ],
       upsert: false,
     });
@@ -76,6 +126,7 @@ describe('Nested relation per-parent limit (e2e)', () => {
           id,
           companyId: SOFT_DELETED_COMPANY_ID,
         })),
+        ...FULL_PERSON_IDS.map((id) => ({ id, companyId: FULL_COMPANY_ID })),
       ],
       upsert: false,
     });
@@ -156,6 +207,58 @@ describe('Nested relation per-parent limit (e2e)', () => {
     // longer consumes the whole shared budget.
     expect(smallCompany.node.people.edges).toHaveLength(SMALL_PEOPLE_COUNT);
   });
+
+  it('tells which parents have more rows than the per-parent limit', async () => {
+    expect(
+      await findPeoplePagesByCompanyId({ companyIds: ALL_COMPANY_IDS }),
+    ).toEqual({
+      [HOT_COMPANY_ID]: {
+        rowCount: QUERY_MAX_RECORDS_FROM_RELATION,
+        hasNextPage: true,
+      },
+      [FULL_COMPANY_ID]: {
+        rowCount: QUERY_MAX_RECORDS_FROM_RELATION,
+        hasNextPage: false,
+      },
+      [SMALL_COMPANY_ID]: { rowCount: SMALL_PEOPLE_COUNT, hasNextPage: false },
+      [SOFT_DELETED_COMPANY_ID]: {
+        rowCount: SOFT_DELETED_REMAINING_PEOPLE_COUNT,
+        hasNextPage: false,
+      },
+      [EMPTY_COMPANY_ID]: { rowCount: 0, hasNextPage: false },
+    });
+  });
+
+  it.each([
+    {
+      description: 'one more row than first',
+      first: SMALL_PEOPLE_COUNT - 1,
+      expectedPage: { rowCount: SMALL_PEOPLE_COUNT - 1, hasNextPage: true },
+    },
+    {
+      description: 'exactly first rows',
+      first: SMALL_PEOPLE_COUNT,
+      expectedPage: { rowCount: SMALL_PEOPLE_COUNT, hasNextPage: false },
+    },
+    {
+      description: 'fewer rows than first',
+      first: SMALL_PEOPLE_COUNT + 1,
+      expectedPage: { rowCount: SMALL_PEOPLE_COUNT, hasNextPage: false },
+    },
+  ])(
+    'respects a smaller first for a parent with $description, next to one with many more',
+    async ({ first, expectedPage }) => {
+      expect(
+        await findPeoplePagesByCompanyId({
+          companyIds: [SMALL_COMPANY_ID, HOT_COMPANY_ID],
+          first,
+        }),
+      ).toEqual({
+        [SMALL_COMPANY_ID]: expectedPage,
+        [HOT_COMPANY_ID]: { rowCount: first, hasNextPage: true },
+      });
+    },
+  );
 
   it('excludes soft-deleted records from the per-parent selection', async () => {
     const queryData = findManyOperationFactory({

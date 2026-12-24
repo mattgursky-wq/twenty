@@ -179,6 +179,10 @@ const formatObjectRecordField = ({
         relationAggregatedValues?.[selectionKey]?.valuesByParentRecordId[
           record.id
         ];
+      const hasNextPage =
+        relationAggregatedValues?.[selectionKey]?.hasNextPageByParentRecordId[
+          record.id
+        ] ?? false;
 
       return formatConnection({
         connection: {
@@ -188,7 +192,7 @@ const formatObjectRecordField = ({
             totalCount: aggregatedValues?.totalCount ?? relationRecords.length,
           },
           relationAggregatedValues: relationFormatArgs.relationAggregatedValues,
-          hasNextPage: false,
+          hasNextPage,
           hasPreviousPage: false,
           order,
         },
