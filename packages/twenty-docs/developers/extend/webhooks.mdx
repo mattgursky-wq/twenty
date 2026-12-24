@@ -15,8 +15,11 @@ Twenty sends an HTTP POST to your URL whenever a record is created, updated, or 
 
 1. Go to **Settings → Developers → Webhooks**
 2. Click **Create webhook**
-3. Enter your webhook URL (must be publicly accessible)
-4. Click **Save**
+3. Enter your **Endpoint URL**. By default it must be publicly accessible: private and internal addresses are refused.
+4. Under **Filters**, choose the objects and events to send
+5. Choose a **Role**. It decides which records and fields the webhook can send.
+6. Optionally enter a **Secret** to [verify the requests](#webhook-validation)
+7. Click **Save**
 
 The webhook activates immediately and starts sending notifications.
 
@@ -24,66 +27,91 @@ The webhook activates immediately and starts sending notifications.
 
 ### Manage Webhooks
 
-**Edit**: Click the webhook → Update URL → **Save**
+**Edit**: Click the webhook → Change it → **Save**
 
 **Delete**: Click the webhook → **Delete** → Confirm
 
 ## Events
 
-Twenty sends webhooks for these event types:
+An event name is the object's singular name and what happened to the record:
 
-| Event | Example |
-|-------|---------|
-| **Record Created** | `person.created`, `company.created`, `note.created` |
-| **Record Updated** | `person.updated`, `company.updated`, `opportunity.updated` |
-| **Record Deleted** | `person.deleted`, `company.deleted` |
+| Event | When | Example |
+|-------|------|---------|
+| `created` | A record is created | `person.created` |
+| `updated` | One or more fields of a record change | `opportunity.updated` |
+| `deleted` | A record is deleted. It can still be restored. | `company.deleted` |
+| `restored` | A deleted record is restored | `company.restored` |
+| `destroyed` | A record is permanently deleted | `company.destroyed` |
 
-All event types are sent to your webhook URL. Event filtering may be added in future releases.
+Your webhook receives the events that match its filters. A filter on **All** events of an object covers all five. To receive `restored` or `destroyed` events, choose **All** and check `eventName` in your endpoint.
 
 ## Payload Format
 
-Each webhook sends an HTTP POST with a JSON body:
+Each event is one HTTP POST with a JSON body. This is a `company.updated` event, with `record` shortened:
 
 ```json
 {
-  "event": "person.created",
-  "data": {
-    "id": "abc12345",
-    "firstName": "Alice",
-    "lastName": "Doe",
-    "email": "alice@example.com",
-    "createdAt": "2025-02-10T15:30:45Z",
-    "createdBy": "user_123"
+  "targetUrl": "https://example.com/webhook",
+  "eventId": "39dd8282-f9c0-4e57-a688-3050646100fc",
+  "eventName": "company.updated",
+  "objectMetadata": {
+    "id": "01a2a99c-8969-74c0-b2d8-70e04ce40d76",
+    "nameSingular": "company"
   },
-  "timestamp": "2025-02-10T15:30:50Z"
+  "workspaceId": "20202020-1c25-4d02-bf25-6aeccf7ea419",
+  "webhookId": "01a2a9a5-1549-713f-9ce1-913abc32f5e0",
+  "eventDate": "2026-12-24T20:01:45.553Z",
+  "userId": "20202020-e6b5-4680-8a32-b8209737156b",
+  "workspaceMemberId": "20202020-463f-435b-828c-107e007a2711",
+  "record": {
+    "id": "20202020-ffff-4000-9000-000000000009",
+    "createdAt": "2026-12-24T20:01:42.844Z",
+    "updatedAt": "2026-12-24T20:01:45.503Z",
+    "deletedAt": null,
+    "name": "Acme Corp",
+    "employees": 42
+  },
+  "updatedFields": ["name", "employees"]
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `event` | What happened (e.g., `person.created`) |
-| `data` | The full record that was created/updated/deleted |
-| `timestamp` | When the event occurred (UTC) |
+| `eventId` | Unique id of the event |
+| `eventName` | What happened (e.g., `company.updated`) |
+| `objectMetadata` | Id and singular name of the object the record belongs to |
+| `eventDate` | When Twenty prepared the notification (UTC) |
+| `userId`, `workspaceMemberId` | Who made the change, when a member made it |
+| `record` | The record after the change. For `destroyed`, the record as it was before. |
+| `updatedFields` | Names of the fields that changed. Not sent for `created` and `destroyed`. |
+| `targetUrl`, `webhookId`, `workspaceId` | The webhook that sent this request |
 
-<Note>
-Respond with a **2xx HTTP status** (200-299) to acknowledge receipt. Non-2xx responses are logged as delivery failures.
-</Note>
+Relations are sent as ids (e.g., `accountOwnerId`), not as full records.
+
+## Delivery
+
+- Answer with a **2xx HTTP status** (200-299) within **5 seconds**. If your processing takes longer, answer first and do the work afterwards.
+- Any other status, or no answer in time, is logged as a failed delivery. A failed delivery is not sent again.
+- A workspace can send 60 webhook calls per minute by default. Calls above the limit are dropped. Self-hosted instances can change it with `WEBHOOK_CALL_RATE_LIMITING_LIMIT` and `WEBHOOK_CALL_RATE_LIMITING_TTL_IN_MS`.
+
+If you can't miss a change, also read the records from the [API](/developers/extend/api) from time to time.
 
 ## Webhook Validation
 
-Twenty signs each webhook request for security. Validate signatures to ensure requests are authentic.
+When the webhook has a secret, Twenty signs each request. Check the signature to make sure a request comes from Twenty.
 
 ### Headers
 
 | Header | Description |
 |--------|-------------|
-| `X-Twenty-Webhook-Signature` | HMAC SHA256 signature |
-| `X-Twenty-Webhook-Timestamp` | Request timestamp |
+| `X-Twenty-Webhook-Signature` | HMAC SHA256 signature, as a hex string |
+| `X-Twenty-Webhook-Timestamp` | When the request was sent, in milliseconds since 1970 |
+| `X-Twenty-Webhook-Nonce` | Random value, different for each request |
 
 ### Validation Steps
 
 1. Get the timestamp from `X-Twenty-Webhook-Timestamp`
-2. Create the string: `{timestamp}:{JSON payload}`
+2. Create the string: `{timestamp}:{request body}`, with the body exactly as received
 3. Compute HMAC SHA256 using your webhook secret
 4. Compare with `X-Twenty-Webhook-Signature`
 
@@ -91,22 +119,39 @@ Twenty signs each webhook request for security. Validate signatures to ensure re
 
 ```javascript
 const crypto = require("crypto");
+const express = require("express");
 
-const timestamp = req.headers["x-twenty-webhook-timestamp"];
-const payload = JSON.stringify(req.body);
+const app = express();
 const secret = "your-webhook-secret";
 
-const stringToSign = `${timestamp}:${payload}`;
-const expectedSignature = crypto
-  .createHmac("sha256", secret)
-  .update(stringToSign)
-  .digest("hex");
+// express.raw keeps the body exactly as Twenty signed it
+app.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
+  const timestamp = req.get("x-twenty-webhook-timestamp") ?? "";
+  const receivedSignature = req.get("x-twenty-webhook-signature") ?? "";
 
-const receivedSignature = req.headers["x-twenty-webhook-signature"];
-const isValid = crypto.timingSafeEqual(
-  Buffer.from(expectedSignature, "hex"),
-  Buffer.from(receivedSignature, "hex")
-);
+  const expectedSignature = crypto
+    .createHmac("sha256", secret)
+    .update(`${timestamp}:${req.body.toString("utf8")}`)
+    .digest("hex");
+
+  const isValid =
+    receivedSignature.length === expectedSignature.length &&
+    crypto.timingSafeEqual(
+      Buffer.from(receivedSignature),
+      Buffer.from(expectedSignature),
+    );
+
+  if (!isValid) {
+    return res.sendStatus(401);
+  }
+
+  const { eventName, record } = JSON.parse(req.body.toString("utf8"));
+
+  console.log(eventName, record.id);
+  res.sendStatus(200);
+});
+
+app.listen(3000);
 ```
 
 ## Webhooks vs Workflows
