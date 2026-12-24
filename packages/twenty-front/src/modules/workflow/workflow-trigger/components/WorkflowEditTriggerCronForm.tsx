@@ -1,6 +1,7 @@
 import { FormNumberFieldInput } from '@/object-record/record-field/ui/form-types/components/FormNumberFieldInput';
 import { FormSelectFieldInput } from '@/object-record/record-field/ui/form-types/components/FormSelectFieldInput';
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
+import { AVAILABLE_TIMEZONE_OPTIONS } from '@/localization/constants/AvailableTimezoneOptions';
 import { type WorkflowCronTrigger } from '@/workflow/types/Workflow';
 import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowStepBody';
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
@@ -16,6 +17,7 @@ import { isNumber } from '@sniptt/guards';
 import { useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { TRIGGER_STEP_ID } from 'twenty-shared/workflow';
+import { type SelectOption } from 'twenty-ui/primitives/input';
 import { dateLocaleState } from '@/localization/states/dateLocaleState';
 import { useLingui } from '@lingui/react/macro';
 
@@ -67,7 +69,6 @@ export const WorkflowEditTriggerCronForm = ({
       <WorkflowStepBody>
         <FormSelectFieldInput
           label={t`Trigger interval`}
-          hint={t`Cron will be triggered at UTC time`}
           defaultValue={trigger.settings.type}
           options={CRON_TRIGGER_INTERVAL_OPTIONS.map((option) => ({
             ...option,
@@ -93,6 +94,33 @@ export const WorkflowEditTriggerCronForm = ({
             });
           }}
         />
+        {trigger.settings.type !== 'MINUTES' && (
+          <FormSelectFieldInput
+            key={trigger.settings.type}
+            label={t`Time zone`}
+            hint={t`UTC is used when no time zone is selected`}
+            defaultValue={trigger.settings.timeZone}
+            options={AVAILABLE_TIMEZONE_OPTIONS as SelectOption<string>[]}
+            isNullable
+            readonly={triggerOptions.readonly}
+            onChange={(newTimeZone) => {
+              if (
+                triggerOptions.readonly === true ||
+                trigger.settings.type === 'MINUTES'
+              ) {
+                return;
+              }
+
+              triggerOptions.onTriggerUpdate({
+                ...trigger,
+                settings: {
+                  ...trigger.settings,
+                  timeZone: newTimeZone ?? undefined,
+                },
+              });
+            }}
+          />
+        )}
         {trigger.settings.type === 'CUSTOM' && (
           <>
             <FormTextFieldInput
@@ -196,7 +224,7 @@ export const WorkflowEditTriggerCronForm = ({
               readonly={triggerOptions.readonly}
             />
             <FormNumberFieldInput
-              label={t`Trigger at hour (UTC)`}
+              label={t`Trigger at hour`}
               error={errorMessagesVisible ? errorMessages.DAYS_hour : undefined}
               onBlur={onBlur}
               defaultValue={trigger.settings.schedule.hour}
@@ -245,7 +273,7 @@ export const WorkflowEditTriggerCronForm = ({
               readonly={triggerOptions.readonly}
             />
             <FormNumberFieldInput
-              label={t`Trigger at minute (UTC)`}
+              label={t`Trigger at minute`}
               error={
                 errorMessagesVisible ? errorMessages.DAYS_minute : undefined
               }
@@ -355,7 +383,7 @@ export const WorkflowEditTriggerCronForm = ({
               readonly={triggerOptions.readonly}
             />
             <FormNumberFieldInput
-              label={t`Trigger at minute (UTC)`}
+              label={t`Trigger at minute`}
               error={
                 errorMessagesVisible ? errorMessages.HOURS_minute : undefined
               }

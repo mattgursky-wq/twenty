@@ -60,10 +60,12 @@ export type WorkflowCronTrigger = BaseTrigger & {
       | {
           type: 'DAYS';
           schedule: { day: number; hour: number; minute: number };
+          timeZone?: string;
         }
       | {
           type: 'HOURS';
           schedule: { hour: number; minute: number };
+          timeZone?: string;
         }
       | {
           type: 'MINUTES';
@@ -72,6 +74,7 @@ export type WorkflowCronTrigger = BaseTrigger & {
       | {
           type: 'CUSTOM';
           pattern: string;
+          timeZone?: string;
         }
     );
 };

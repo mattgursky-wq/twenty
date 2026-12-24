@@ -35,7 +35,10 @@ const getNextExecutions = (
     }
 
     const interval = CronExpressionParser.parse(normalized, {
-      tz: doNotTranslate('UTC'),
+      tz:
+        trigger?.settings.type === 'MINUTES'
+          ? doNotTranslate('UTC')
+          : (trigger?.settings.timeZone ?? doNotTranslate('UTC')),
     });
     return interval.take(3).map((date) => date.toDate());
   } catch {

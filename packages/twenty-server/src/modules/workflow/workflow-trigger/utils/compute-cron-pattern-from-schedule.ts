@@ -1,6 +1,8 @@
 import { msg } from '@lingui/core/macro';
 import { CronExpressionParser } from 'cron-parser';
+import { isDefined } from 'twenty-shared/utils';
 
+import { isValidTimeZone } from 'src/modules/calendar/calendar-event-creation-manager/utils/is-valid-time-zone.util';
 import {
   WorkflowTriggerException,
   WorkflowTriggerExceptionCode,
@@ -21,9 +23,25 @@ const validatePattern = (pattern: string) => {
   }
 };
 
+const validateTimeZone = (timeZone: string | undefined) => {
+  if (isDefined(timeZone) && !isValidTimeZone(timeZone)) {
+    throw new WorkflowTriggerException(
+      `Time zone '${timeZone}' is invalid`,
+      WorkflowTriggerExceptionCode.INVALID_WORKFLOW_TRIGGER,
+      {
+        userFriendlyMessage: msg`Time zone "${timeZone}" is invalid`,
+      },
+    );
+  }
+};
+
 export const computeCronPatternFromSchedule = (
   trigger: WorkflowCronTrigger,
 ) => {
+  if (trigger.settings.type !== 'MINUTES') {
+    validateTimeZone(trigger.settings.timeZone);
+  }
+
   switch (trigger.settings.type) {
     case 'CUSTOM': {
       validatePattern(trigger.settings.pattern);

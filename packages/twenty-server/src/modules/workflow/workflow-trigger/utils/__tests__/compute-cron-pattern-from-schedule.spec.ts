@@ -95,6 +95,23 @@ describe('computeCronPatternFromSchedule', () => {
     expect(computeCronPatternFromSchedule(trigger)).toBe('*/15 * * * *');
   });
 
+  it('should throw an exception for a time zone that does not exist', () => {
+    const trigger: WorkflowCronTrigger = {
+      name: '',
+      type: WorkflowTriggerType.CRON,
+      settings: {
+        type: 'DAYS',
+        schedule: { day: 1, hour: 9, minute: 0 },
+        timeZone: 'Not/AZone',
+        outputSchema: {},
+      },
+    };
+
+    expect(() => computeCronPatternFromSchedule(trigger)).toThrow(
+      "Time zone 'Not/AZone' is invalid",
+    );
+  });
+
   it('should throw an exception for unsupported schedule type', () => {
     const trigger: WorkflowCronTrigger = {
       name: '',

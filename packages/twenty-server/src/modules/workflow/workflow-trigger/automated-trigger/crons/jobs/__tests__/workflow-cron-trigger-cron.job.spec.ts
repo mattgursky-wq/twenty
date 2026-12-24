@@ -294,6 +294,7 @@ describe('WorkflowCronTriggerCronJob', () => {
         `workflow-cron:${WORKSPACE_1}:legacy-workflow-1`,
         '* * * * *',
         expect.any(Date),
+        undefined,
       );
       expect(mockMessageQueueService.add).toHaveBeenCalledWith(
         WorkflowTriggerJob.name,
@@ -458,6 +459,39 @@ describe('WorkflowCronTriggerCronJob', () => {
         `workflow-cron:${WORKSPACE_1}:workflow-1`,
         '* * * * *',
         expect.any(Date),
+        undefined,
+      );
+    });
+
+    it('should read the pattern in the time zone of the trigger', async () => {
+      mockCoreWorkflowTriggerService.findCoreVersionById.mockResolvedValue({
+        id: 'core-version-1',
+        coreWorkflowId: 'workflow-1',
+        status: 'ACTIVE',
+        triggers: [
+          {
+            type: 'CRON',
+            settings: {
+              type: 'DAYS',
+              schedule: { day: 1, hour: 9, minute: 0 },
+              timeZone: 'Europe/Paris',
+            },
+          },
+        ],
+      });
+      mockCacheStorageService.hashGetValues.mockResolvedValue([
+        JSON.stringify({ workspaceId: WORKSPACE_1, workflowId: 'workflow-1' }),
+      ]);
+
+      await job.handle();
+
+      expect(
+        mockCronTriggerDeduplicationService.shouldDispatch,
+      ).toHaveBeenCalledWith(
+        `workflow-cron:${WORKSPACE_1}:workflow-1`,
+        '0 9 */1 * *',
+        expect.any(Date),
+        'Europe/Paris',
       );
     });
 

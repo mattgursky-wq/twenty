@@ -21,12 +21,14 @@ export class CronTriggerDeduplicationService {
     keyPrefix: string,
     pattern: string,
     now: Date,
+    timeZone?: string,
   ): Promise<boolean> {
     let lastTriggerTimestamp: number;
 
     try {
       lastTriggerTimestamp = CronExpressionParser.parse(pattern, {
         currentDate: now,
+        tz: timeZone,
       })
         .prev()
         .getTime();

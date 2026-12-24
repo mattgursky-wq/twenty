@@ -298,6 +298,10 @@ export class WorkflowCronTriggerCronJob {
         legacyWorkflowId: workflow.workspaceWorkflowId ?? undefined,
         coreWorkflowVersionId: version.id,
         pattern: computeCronPatternFromSchedule(definition),
+        timeZone:
+          definition.settings.type === 'MINUTES'
+            ? undefined
+            : definition.settings.timeZone,
       },
       isApplicationInstalled: !isApplicationInstallPending(
         flatApplicationMaps,
@@ -322,6 +326,7 @@ export class WorkflowCronTriggerCronJob {
       `workflow-cron:${trigger.workspaceId}:${trigger.legacyWorkflowId ?? trigger.workflowId}`,
       trigger.pattern,
       now,
+      trigger.timeZone,
     );
   }
 }

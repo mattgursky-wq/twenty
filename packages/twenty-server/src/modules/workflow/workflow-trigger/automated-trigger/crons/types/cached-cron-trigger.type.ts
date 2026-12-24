@@ -4,4 +4,5 @@ export type CachedCronTrigger = {
   legacyWorkflowId?: string;
   coreWorkflowVersionId: string;
   pattern: string;
+  timeZone?: string;
 };
