@@ -32,7 +32,7 @@ export const loadDatabaseEventConditionRelatedRecords = async ({
   findRelatedRecords?: FindDatabaseEventRelatedRecords;
 }): Promise<
   | { relatedRecordsByRelation: RelatedRecordsByRelation }
-  | { errorMessage: string }
+  | { errorMessage: string; errorReason: string }
 > => {
   const relatedRecordsByRelation: RelatedRecordsByRelation = new Map();
 
@@ -47,9 +47,9 @@ export const loadDatabaseEventConditionRelatedRecords = async ({
     }
 
     if (!isDefined(findRelatedRecords)) {
-      return {
-        errorMessage: `This trigger cannot read the fields of "${relation.fieldName}"`,
-      };
+      const errorMessage = `This trigger cannot read the fields of "${relation.fieldName}"`;
+
+      return { errorMessage, errorReason: errorMessage };
     }
 
     const recordIds = [
@@ -74,10 +74,11 @@ export const loadDatabaseEventConditionRelatedRecords = async ({
       errorMessage: `Cannot read the records of "${relation.fieldName}": ${
         error instanceof Error ? error.message : String(error)
       }`,
+      errorReason: `Cannot read the records of "${relation.fieldName}"`,
     }));
 
     if ('errorMessage' in result) {
-      return result;
+      return { errorReason: result.errorMessage, ...result };
     }
 
     relatedRecordsByRelation.set(

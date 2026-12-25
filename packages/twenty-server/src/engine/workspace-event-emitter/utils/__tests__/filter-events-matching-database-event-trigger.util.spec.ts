@@ -258,7 +258,11 @@ describe('filterEventsMatchingDatabaseEventTrigger', () => {
           .fn()
           .mockResolvedValue({ errorMessage: 'Cannot read employees' }),
       }),
-    ).toEqual({ events: [], conditionErrorMessage: 'Cannot read employees' });
+    ).toEqual({
+      events: [],
+      conditionErrorMessage: 'Cannot read employees',
+      conditionErrorReason: 'Cannot read employees',
+    });
   });
 
   it('should match nothing and report why when reading related records throws', async () => {
@@ -276,6 +280,7 @@ describe('filterEventsMatchingDatabaseEventTrigger', () => {
       events: [],
       conditionErrorMessage:
         'Cannot read the records of "company": connection reset',
+      conditionErrorReason: 'Cannot read the records of "company"',
     });
   });
 
@@ -315,7 +320,36 @@ describe('filterEventsMatchingDatabaseEventTrigger', () => {
     ).toEqual({
       events: [],
       conditionErrorMessage: 'Unknown field "status"',
+      conditionErrorReason: 'Unknown field "status"',
     });
+  });
+
+  it('should keep record values out of the reason when evaluating fails', async () => {
+    const { events, conditionErrorMessage, conditionErrorReason } =
+      await filterEventsMatchingDatabaseEventTrigger({
+        events: [
+          buildEvent({
+            after: { stage: 'SECRET_STAGE', createdAt: '2026-01-01T00:00:00Z' },
+          }),
+        ],
+        eventName: 'opportunity.created',
+        condition:
+          'isDefined(stage) and dateAdd(createdAt, 1, stage) > createdAt',
+        fields: [
+          ...FIELDS,
+          {
+            name: 'createdAt',
+            type: FieldMetadataType.DATE_TIME,
+            universalIdentifier: 'opportunity-created-at',
+          },
+        ],
+      });
+
+    expect(events).toEqual([]);
+    expect(conditionErrorMessage).toContain('SECRET_STAGE');
+    expect(conditionErrorReason).toBe(
+      'The condition failed on the values of a record',
+    );
   });
 
   it('should not match a record whose relation the trigger cannot see', async () => {
@@ -331,6 +365,8 @@ describe('filterEventsMatchingDatabaseEventTrigger', () => {
     ).toEqual({
       events: [],
       conditionErrorMessage:
+        'The condition reads a field this trigger cannot see',
+      conditionErrorReason:
         'The condition reads a field this trigger cannot see',
     });
   });

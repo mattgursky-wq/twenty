@@ -19,6 +19,7 @@ import { ThrottlerException } from 'src/engine/core-modules/throttler/throttler.
 import { LOGIC_FUNCTION_QUEUE_RETRY_BACKOFF } from 'src/engine/core-modules/logic-function/logic-function-trigger/constants/logic-function-queue-retry-backoff.constant';
 import { buildApplicationJobMemoryLimitLogEntry } from 'src/engine/core-modules/logic-function/logic-function-trigger/utils/build-application-job-memory-limit-log-entry.util';
 import { buildApplicationJobThrottledLogEntry } from 'src/engine/core-modules/logic-function/logic-function-trigger/utils/build-application-job-throttled-log-entry.util';
+import { buildTriggerConditionFailedLogEntry } from 'src/engine/core-modules/logic-function/logic-function-trigger/utils/build-trigger-condition-failed-log-entry.util';
 import { buildLogicFunctionTriggerJobIds } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/database-event/utils/build-logic-function-trigger-job-ids';
 import { findLogicFunctionsTriggeredByEventName } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/database-event/utils/find-logic-functions-triggered-by-event-name';
 import { transformEventBatchToEventPayloads } from 'src/engine/core-modules/logic-function/logic-function-trigger/triggers/database-event/utils/transform-event-batch-to-event-payloads';
@@ -117,10 +118,23 @@ export class CallDatabaseEventTriggerJobsJob {
             objectMetadata: workspaceEventBatch.objectMetadata,
             application,
           }),
-        onConditionError: ({ logicFunctionId, errorMessage }) =>
+        onConditionError: ({ logicFunctionId, errorMessage, errorReason }) => {
           this.logger.warn(
             `Condition of logic function ${logicFunctionId} in workspace ${workspaceEventBatch.workspaceId} failed to evaluate: ${errorMessage}`,
-          ),
+          );
+
+          this.applicationRepeatedEventRecorderService.record({
+            entry: buildTriggerConditionFailedLogEntry({
+              workspaceId: workspaceEventBatch.workspaceId,
+              application,
+              logicFunctionId,
+              logicFunctionName: logicFunctions.find(
+                (logicFunction) => logicFunction.id === logicFunctionId,
+              )?.name,
+              errorReason,
+            }),
+          });
+        },
       });
 
       if (logicFunctionPayloads.length === 0) {

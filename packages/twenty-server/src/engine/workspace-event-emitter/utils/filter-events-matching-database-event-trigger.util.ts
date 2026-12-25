@@ -90,7 +90,10 @@ const hasConditionFields = ({
 
 type DatabaseEventTriggerMatch<TEvent extends ObjectRecordEvent> = {
   events: TEvent[];
+  // Can quote a record value, so it stays in the server logs
   conditionErrorMessage?: string;
+  // Never holds a record value, so app developers can read it
+  conditionErrorReason?: string;
 };
 
 // A condition that fails to evaluate matches nothing, and the caller logs why
@@ -134,7 +137,11 @@ export const filterEventsMatchingDatabaseEventTrigger = async <
   });
 
   if (!compilation.isValid) {
-    return { events: [], conditionErrorMessage: compilation.errorMessage };
+    return {
+      events: [],
+      conditionErrorMessage: compilation.errorMessage,
+      conditionErrorReason: compilation.errorMessage,
+    };
   }
 
   const { action } = parseEventNameOrThrow(eventName);
@@ -143,6 +150,7 @@ export const filterEventsMatchingDatabaseEventTrigger = async <
     fields,
   });
   let conditionErrorMessage: string | undefined;
+  let conditionErrorReason: string | undefined;
 
   const readableEvents = eventsWithWatchedFields
     .map((event) => ({
@@ -158,6 +166,7 @@ export const filterEventsMatchingDatabaseEventTrigger = async <
       if (!isReadable) {
         conditionErrorMessage =
           'The condition reads a field this trigger cannot see';
+        conditionErrorReason = conditionErrorMessage;
       }
 
       return isReadable;
@@ -173,6 +182,7 @@ export const filterEventsMatchingDatabaseEventTrigger = async <
     return {
       events: [],
       conditionErrorMessage: relatedRecordsLoad.errorMessage,
+      conditionErrorReason: relatedRecordsLoad.errorReason,
     };
   }
 
@@ -200,8 +210,13 @@ export const filterEventsMatchingDatabaseEventTrigger = async <
       matchingEvents.push(event);
     } else if (result.status === 'errored') {
       conditionErrorMessage = result.errorMessage;
+      conditionErrorReason = 'The condition failed on the values of a record';
     }
   }
 
-  return { events: matchingEvents, conditionErrorMessage };
+  return {
+    events: matchingEvents,
+    conditionErrorMessage,
+    conditionErrorReason,
+  };
 };

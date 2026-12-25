@@ -959,6 +959,7 @@ describe('transformEventBatchToEventPayloads', () => {
       expect(onConditionError).toHaveBeenCalledWith({
         logicFunctionId: 'function-1',
         errorMessage: expect.any(String),
+        errorReason: expect.any(String),
       });
     });
   });

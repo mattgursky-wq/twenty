@@ -175,6 +175,8 @@ describe('DatabaseEventTriggerConditionService', () => {
         events: [],
         conditionErrorMessage:
           'The condition reads "company.employees", which this trigger cannot always see',
+        conditionErrorReason:
+          'The condition reads "company.employees", which this trigger cannot always see',
       });
       expect(find).not.toHaveBeenCalled();
     },

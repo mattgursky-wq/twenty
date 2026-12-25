@@ -32,6 +32,7 @@ export const transformEventBatchToEventPayloads = async ({
   onConditionError?: (conditionError: {
     logicFunctionId: string;
     errorMessage: string;
+    errorReason?: string;
   }) => void;
 }): Promise<LogicFunctionTriggerJobData[]> => {
   const result: LogicFunctionTriggerJobData[] = [];
@@ -40,19 +41,23 @@ export const transformEventBatchToEventPayloads = async ({
   for (const logicFunction of logicFunctions) {
     const triggerSettings = logicFunction.databaseEventTriggerSettings;
 
-    const { events: filteredEvents, conditionErrorMessage } =
-      await filterMatchingEvents({
-        events,
-        eventName: workspaceEventBatch.name,
-        watchedFields: triggerSettings?.updatedFields,
-        condition: triggerSettings?.condition,
-        conditionTree: triggerSettings?.conditionTree,
-      });
+    const {
+      events: filteredEvents,
+      conditionErrorMessage,
+      conditionErrorReason,
+    } = await filterMatchingEvents({
+      events,
+      eventName: workspaceEventBatch.name,
+      watchedFields: triggerSettings?.updatedFields,
+      condition: triggerSettings?.condition,
+      conditionTree: triggerSettings?.conditionTree,
+    });
 
     if (isDefined(conditionErrorMessage)) {
       onConditionError?.({
         logicFunctionId: logicFunction.id,
         errorMessage: conditionErrorMessage,
+        errorReason: conditionErrorReason,
       });
     }
 

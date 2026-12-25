@@ -13,4 +13,5 @@ export const APPLICATION_LOG_SOURCE_LABELS: Record<
   API_RATE_LIMIT: msg`API rate limit`,
   JOB_RATE_LIMIT: msg`Job rate limit`,
   SERVER_ROUTE: msg`Server route`,
+  TRIGGER_CONDITION: msg`Trigger condition`,
 };

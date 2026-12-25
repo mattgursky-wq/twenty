@@ -58,8 +58,9 @@ Every event below is counted on the monitoring page. Each one also writes app lo
 | `API_RATE_LIMIT` | A request from your app to the API is rejected by rate limiting. |
 | `JOB_RATE_LIMIT` | Trigger jobs for your logic functions are skipped because the job enqueue limit was reached. |
 | `SERVER_ROUTE` | A request to one of your [HTTP routes](/developers/extend/apps/tutorials/document-generator/http-routes) is refused or fails outside your function, for example a wrong method, failed authentication or a platform error. Errors thrown by your function are logged under `LOGIC_FUNCTION`. |
+| `TRIGGER_CONDITION` | The [condition](/developers/extend/apps/logic/logic-functions#database-event-trigger-payload) of a database event trigger fails to evaluate, so your function does not run. |
 
-Rate limit and server route failures can repeat many times a second, so the logs keep **one row per minute** for each install, function and error code. The monitoring page still counts every occurrence.
+Rate limit, server route and trigger condition failures can repeat many times a second, so the logs keep **one row per minute** for each install, function and error code. The monitoring page still counts every occurrence.
 
 ## Workspace logs
 

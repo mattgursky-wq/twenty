@@ -5,4 +5,5 @@ export type ApplicationLogSource =
   | 'UNINSTALL'
   | 'API_RATE_LIMIT'
   | 'JOB_RATE_LIMIT'
-  | 'SERVER_ROUTE';
+  | 'SERVER_ROUTE'
+  | 'TRIGGER_CONDITION';
